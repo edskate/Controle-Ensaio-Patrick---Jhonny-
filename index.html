@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<title>Ensaios – Patrick & Jhonny | Tempo Real</title>
+
+<style>
+body{
+  font-family: Arial, sans-serif;
+  background:#f1f1f1;
+  padding:20px;
+}
+
+#topo{
+  text-align:center;
+  font-size:26px;
+  font-weight:bold;
+  margin-bottom:10px;
+}
+
+table{
+  width:100%;
+  border-collapse:collapse;
+  background:white;
+}
+
+th,td{
+  border:1px solid #ccc;
+  padding:8px;
+  text-align:center;
+}
+
+th{
+  background:#222;
+  color:white;
+}
+
+#relatorio{
+  margin-top:15px;
+  padding:10px;
+  background:#fff;
+  border:2px solid #333;
+}
+
+.tempo{
+  font-weight:bold;
+  color:#0a5;
+}
+</style>
+</head>
+
+<body>
+
+<div id="topo">
+⏰ <span id="relogio">--:--:--</span>
+</div>
+
+<h2>CONTROLE DE ENSAIO – TEMPO REAL</h2>
+
+<table>
+<thead>
+<tr>
+  <th>Dia</th>
+  <th>Data</th>
+  <th>Status</th>
+  <th>Descrição</th>
+
+  <th>Tempo Patrick</th>
+  <th>✔ Patrick</th>
+
+  <th>Tempo Jhonny</th>
+  <th>✔ Jhonny</th>
+</tr>
+</thead>
+
+<tbody id="tabela"></tbody>
+</table>
+
+<div id="relatorio"></div>
+
+<script>
+// ======= RELÓGIO =======
+function atualizarRelogio(){
+  document.getElementById("relogio").innerText =
+    new Date().toLocaleTimeString();
+}
+setInterval(atualizarRelogio, 1000);
+atualizarRelogio();
+
+// ======= CONFIG =======
+const MINIMO = 90 * 60 * 1000;   // 1h30
+const MAXIMO = 120 * 60 * 1000;  // 2h00
+
+const dias = ["Dom","Seg","Ter","Qua","Qui","Sex","Sab"];
+const ano = 2026;
+const mes = 1;
+
+const storageKey = "ensaio_tempo_regrado_90_120";
+
+let dados = JSON.parse(localStorage.getItem(storageKey)) || {};
+
+function salvar(){
+  localStorage.setItem(storageKey, JSON.stringify(dados));
+}
+
+// ======= UTIL =======
+function msParaHora(ms){
+  const s = Math.floor(ms/1000);
+  const h = Math.floor(s/3600);
+  const m = Math.floor((s%3600)/60);
+  const ss = s%60;
+
+  return `${h}h ${m}m ${ss}s`;
+}
+
+// ======= INICIO / FIM COM REGRA =======
+function togglePessoa(dia, pessoa, check){
+
+  if(!dados[dia][pessoa])
+    dados[dia][pessoa] = { ativo:false, inicio:0, acumulado:0 };
+
+  const obj = dados[dia][pessoa];
+
+  if(check){
+    // INICIO DO ENSAIO
+    obj.ativo = true;
+    obj.inicio = Date.now();
+  }
+  else{
+    // FINALIZAÇÃO COM VALIDAÇÃO
+    if(obj.ativo){
+
+      let duracao = Date.now() - obj.inicio;
+
+      // 🔴 MENOR QUE 1H30
+      if(duracao < MINIMO){
+        alert("⚠️ Ensaio mínimo é 1h30. Marcação não registrada.");
+        return montar(); // volta checkbox
+      }
+
+      // 🟡 MAIOR QUE 2H → LIMITA
+      if(duracao > MAXIMO){
+        alert("⚠️ Tempo máximo é 2h. Será limitado em 2h.");
+        duracao = MAXIMO;
+      }
+
+      obj.acumulado += duracao;
+    }
+
+    obj.ativo = false;
+  }
+
+  salvar();
+  montar();
+}
+
+// ======= CALCULO AO VIVO =======
+function calcularTempo(dia, pessoa){
+
+  const obj = dados[dia][pessoa];
+
+  if(!obj) return "0h 0m 0s";
+
+  let total = obj.acumulado || 0;
+
+  if(obj.ativo){
+    total += Date.now() - obj.inicio;
+  }
+
+  return msParaHora(total);
+}
+
+// ======= RELATÓRIO =======
+function atualizarRelatorio(){
+
+  let totalPatrick = 0;
+  let totalJhonny = 0;
+
+  Object.values(dados).forEach(d=>{
+
+    if(d.patrick){
+      totalPatrick += (d.patrick.acumulado || 0);
+
+      if(d.patrick.ativo)
+        totalPatrick += Date.now() - d.patrick.inicio;
+    }
+
+    if(d.jhonny){
+      totalJhonny += (d.jhonny.acumulado || 0);
+
+      if(d.jhonny.ativo)
+        totalJhonny += Date.now() - d.jhonny.inicio;
+    }
+  });
+
+  document.getElementById("relatorio").innerHTML = `
+  <strong>📊 TOTAL REAL DE ENSAIO</strong><br><br>
+
+  👤 Patrick: <b>${msParaHora(totalPatrick)}</b><br>
+  👤 Jhonny: <b>${msParaHora(totalJhonny)}</b><br><br>
+
+  🟢 Regra ativa:<br>
+  • Mínimo: 1h30<br>
+  • Máximo: 2h00
+  `;
+}
+
+// ======= TABELA =======
+function montar(){
+
+  const tbody = document.getElementById("tabela");
+  tbody.innerHTML = "";
+
+  const ultimoDia = new Date(ano, mes+1, 0).getDate();
+
+  for(let d=1; d<=ultimoDia; d++){
+
+    if(!dados[d]) dados[d] = {};
+
+    const data = new Date(ano, mes, d);
+    const nomeDia = dias[data.getDay()];
+
+    const tr = document.createElement("tr");
+
+    tr.innerHTML = `
+      <td>${nomeDia}</td>
+      <td>${d}/02/2026</td>
+
+      <td>
+        <select>
+          <option>Folga</option>
+          <option>Ensaio 1</option>
+          <option>Ensaio 2</option>
+          <option>Ensaio 3</option>
+          <option>Ensaio 4</option>
+        </select>
+      </td>
+
+      <td>
+        <input type="text">
+      </td>
+
+      <td class="tempo">
+        ${calcularTempo(d, "patrick")}
+      </td>
+
+      <td>
+        <input type="checkbox"
+          ${dados[d].patrick?.ativo ? "checked" : ""}
+          onchange="togglePessoa(${d}, 'patrick', this.checked)">
+      </td>
+
+      <td class="tempo">
+        ${calcularTempo(d, "jhonny")}
+      </td>
+
+      <td>
+        <input type="checkbox"
+          ${dados[d].jhonny?.ativo ? "checked" : ""}
+          onchange="togglePessoa(${d}, 'jhonny', this.checked)">
+      </td>
+    `;
+
+    tbody.appendChild(tr);
+  }
+
+  atualizarRelatorio();
+}
+
+// ======= ATUALIZAÇÃO =======
+setInterval(montar, 1000);
+montar();
+
+</script>
+
+</body>
+</html>
